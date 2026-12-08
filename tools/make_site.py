@@ -140,11 +140,28 @@ for r in rd('player_weeks.csv'):
         pw[r['pid']][r['wk']] = round(float(r['pts']), 2)
 for pid in need:
     for w in range(1, LAST + 1): pw[pid].setdefault(str(w), 0)
+# dnp[pid] = weeks the player's NFL team played but he didn't (no game played, stat 210) -> injuries / inactive
+played, prow = collections.defaultdict(set), {}
+for r in rd('player_weeks.csv'):
+    if r['src'] == '0' and r['pid'] in need:
+        prow[(r['pid'], r['wk'])] = r['pro']
+        if any(kv.split(':')[0] == '210' and float(kv.split(':')[1]) >= 1 for kv in r['s'].split(';') if kv): played[r['pid']].add(int(r['wk']))
+lpro = {(r['pid'], r['wk']): r['pro'] for r in rd('lineups.csv')}
+gwk = collections.defaultdict(set)
+for g in games: gwk[int(g['wk'])].update([g['home'], g['away']])
+dnp = {}
+for pid in need:
+    miss = []
+    for w in range(1, LAST + 1):
+        pro = prow.get((pid, str(w))) or lpro.get((pid, str(w))) or (P[pid]['pro'] if pid in P else '')
+        if pro in ('', '0') or pro not in gwk[w]: continue
+        if w not in played[pid]: miss.append(w)
+    if miss: dnp[pid] = miss
 pl = {}
 for pid in need:
     p = P.get(pid)
     pl[pid] = [short(pid), p['pos'] if p else '?', PRO.get(p['pro'], 'FA') if p and p['pro'] not in ('0', '') else 'FA', p['name'] if p else 'Unknown']
-TEAMDATA = {'pl': pl, 'wk': wk, 'proj': proj, 'pw': {k: dict(sorted(v.items(), key=lambda kv: int(kv[0]))) for k, v in pw.items()}, 'ev': ev, 'draft': draft,
+TEAMDATA = {'pl': pl, 'wk': wk, 'proj': proj, 'pw': {k: dict(sorted(v.items(), key=lambda kv: int(kv[0]))) for k, v in pw.items()}, 'ev': ev, 'draft': draft, 'dnp': dnp,
             'logo': {CODE[t['tid']]: t['logo'] for t in teams if t['logo']}, 'last': LAST}
 
 # ---------- RECAP: pre-game odds (same model as the engine, weeks before the game only) + top performers ----------
