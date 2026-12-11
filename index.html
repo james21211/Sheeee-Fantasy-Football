@@ -2026,7 +2026,7 @@ function vOffice(r) {
   }
   up += `</ul>`;
   let rules = `<ul class="plain"><li>${POT} of ${N} teams make the playoffs. The ${DVN} division winners are seeds ${seedRange(1, DVN)}; the next ${POT - DVN} best records are ${seedRange(DVN + 1, POT)}. ${esc(L.playoffFormat)}</li>
-  <li>Ties: head-to-head first, but only if every tied team has played every other one. Otherwise points for decides. After each spot is filled, the remaining tied teams start over. That's ESPN's rule, and these standings reproduce ESPN's order exactly.</li>
+  <li>Ties: head-to-head first, but only if every tied team has played every other one. Otherwise, or if that's still tied, points for decides, then division record, then points against, then a coin flip. After each spot is filled, the remaining tied teams start over. That's ESPN's rule, and these standings reproduce ESPN's order exactly.</li>
   <li>Clinched and eliminated come from checking every remaining combination of results (${r.done ? r.en.M.toLocaleString() : "…"}), so they're certain. "Virtually" means only a historic points swing could change it.</li>
   <li>Odds come from simulating the rest of the season 20,000 times from how each team has scored. Estimates, and they don't know about injuries or byes.</li>
   <li>Power rankings use all-play record: how a team would do against every other team, every week.</li></ul>`;
@@ -2035,7 +2035,7 @@ function vOffice(r) {
   <dt>Seeding tiebreak</dt><dd>H2H among tied teams (only if all met equally) → points for → division record → points against → coin flip, restarting after each seed</dd>
   <dt>Unconfirmed rule</dt><dd>How ESPN breaks a tie for a division title isn't documented. Default: same procedure among the tied division teams. Switch it in What If → Advanced</dd>
   <dt>Points-for ties</dt><dd>Treated as undecided unless the projected gap is over ~${r.done ? Math.round(r.en.T) : "…"} points (about a 1-in-1,000 swing)</dd>
-  <dt>Simulation</dt><dd>20,000 seasons. Weekly scores ~ normal around a blend of team average and league average (${E.leagueMean.toFixed(1)}); after 12 weeks about 65/35. Spread ±${E.sigma.toFixed(1)}</dd>
+  <dt>Simulation</dt><dd>20,000 seasons. Weekly scores ~ normal around a blend of team average and league average (${E.leagueMean.toFixed(1)}); after ${LASTWK} weeks about ${Math.round(100 * LASTWK / (LASTWK + 6.5))}/${100 - Math.round(100 * LASTWK / (LASTWK + 6.5))}. Spread ±${E.sigma.toFixed(1)}</dd>
   <dt>Pre-game odds</dt><dd>Recaps use the same model run with only the weeks before that game</dd></dl>`;
   h += `<div class="cols"><div class="stackv">${mod(esc(lastHist.label), up)}${mod("The rules, in plain English", rules)}<details class="mod fold"><summary>Technical details</summary><div class="mb">${tech}</div></details></div>
   <aside class="stackv">${a ? mod(`${nm(t)} snapshot`, `<p style="margin:0">${pct(a.playoff)} playoff odds, ${pct(a.div)} division. Most likely seeds: ${SEEDS.map((s) => ({ s, p: a.p[s] })).sort((x, y) => y.p - x.p).slice(0, 3).map((x) => `#${x.s} ${pct(x.p)}`).join(", ")}.</p>`) : ""}
