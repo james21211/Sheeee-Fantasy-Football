@@ -46,6 +46,10 @@ for m in M:
     else:
         sched[int(m['wk'])].append([a, b])
 LAST = max(final)
+playoffs = collections.defaultdict(list)  # winners bracket only; the two-week final is one ESPN matchup under its first week
+for m in M:
+    if m['tier'] == 'WINNERS_BRACKET' and m['state'] != 'upcoming' and m['h_pts'] != '' and m['a_pts'] != '':
+        playoffs[str(m['wk'])].append([CODE[m['h_tid']], float(m['h_pts']), CODE[m['a_tid']], float(m['a_pts']), 'final' if m['state'] in ('final', 'assumed_final') else 'live'])
 assumed = sorted({int(m['wk']) for m in M if m['state'] == 'assumed_final'})
 st = {r['tid']: r for r in rd('standings.csv')}
 order = [CODE[r['tid']] for r in sorted(st.values(), key=lambda r: int(r['seed']))]
@@ -57,6 +61,7 @@ LEAGUE = {
     'divisions': DIVNAME,
     'final': {str(k): final[k] for k in sorted(final)},
     'schedule': {str(k): sched[k] for k in sorted(sched)},
+    'playoffs': dict(sorted(playoffs.items(), key=lambda kv: int(kv[0]))),
     'espnStandings': {'asof': st['1']['asof'], 'order': order,
         'pf': {CODE[k]: float(v['pf']) for k, v in st.items()}, 'pa': {CODE[k]: float(v['pa']) for k, v in st.items()},
         'wl': {CODE[k]: [int(v['w']), int(v['l'])] for k, v in st.items()}, 'div': {CODE[k]: v['div_rec'].rsplit('-', 1)[0] for k, v in st.items()}},
