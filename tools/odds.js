@@ -59,7 +59,9 @@ let changes = "";
 changes += clin.length ? `Clinched a playoff spot: ${clin.map((c) => name(c) + (sums[E.idx[c]].strictPO ? "" : " (virtually)")).join(", ")}` + (divc.length ? `; division titles locked: ${divc.map((c) => `${name(c)} (${LEAGUE.divisions[LEAGUE.teams[c].div]})`).join(", ")}` : "") + (topc.length ? `; #1 seed: ${name(topc[0])}` : "") + ". " : "Nobody has clinched a playoff spot yet. ";
 changes += elim.length ? `Eliminated: ${elim.map(name).join(", ")}. ` : "";
 changes += moves.length ? "Biggest moves this week: " + moves.map((m) => `${name(m.c)} ${pctS(m.b)} to ${pctS(m.a)}`).join(", ") + ". " : "";
-changes += "See Path to Playoffs for every final-week scenario.";
+const seedOf = (t) => { for (let s = 1; s <= E.PO; s++) if (cur.agg[t].p[s] === 1) return s; return 0; };
+const fin = LAST >= LEAGUE.regularSeasonWeeks ? E.ids.map((c, t) => ({ c, s: seedOf(t) })).filter((x) => x.s).sort((x, y) => x.s - y.s) : [];
+changes += fin.length === E.PO ? `Final seeds: ${fin.map((x) => `${x.s}. ${name(x.c)}`).join(", ")}. ${LEAGUE.playoffFormat}` : "See Path to Playoffs for every final-week scenario.";
 const UPDATE_NOTES = { standings, changes };
 const HISTORY = [{
   short: `Upd 1 · Wk${LAST} final`, asof: opt.asof || "", label: opt.label || `Update 1 · Week ${LAST} final`,
