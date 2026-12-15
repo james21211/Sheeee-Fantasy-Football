@@ -46,10 +46,10 @@ for m in M:
     else:
         sched[int(m['wk'])].append([a, b])
 LAST = max(final)
-playoffs = collections.defaultdict(list)  # winners bracket only; the two-week final is one ESPN matchup under its first week
+playoffs = collections.defaultdict(list)  # all playoff tiers (winners bracket + consolation); the two-week final is one ESPN matchup under its first week
 for m in M:
-    if m['tier'] == 'WINNERS_BRACKET' and m['state'] != 'upcoming' and m['h_pts'] != '' and m['a_pts'] != '':
-        playoffs[str(m['wk'])].append([CODE[m['h_tid']], float(m['h_pts']), CODE[m['a_tid']], float(m['a_pts']), 'final' if m['state'] in ('final', 'assumed_final') else 'live'])
+    if m['tier'] != 'NONE' and m['state'] != 'upcoming' and m['h_pts'] != '' and m['a_pts'] != '' and m['h_tid'] and m['a_tid']:
+        playoffs[str(m['wk'])].append([CODE[m['h_tid']], float(m['h_pts']), CODE[m['a_tid']], float(m['a_pts']), 'final' if m['state'] in ('final', 'assumed_final') else 'live', m['tier']])
 assumed = sorted({int(m['wk']) for m in M if m['state'] == 'assumed_final'})
 st = {r['tid']: r for r in rd('standings.csv')}
 order = [CODE[r['tid']] for r in sorted(st.values(), key=lambda r: int(r['seed']))]
