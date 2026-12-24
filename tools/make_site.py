@@ -49,7 +49,14 @@ LAST = max(final)
 playoffs = collections.defaultdict(list)  # all playoff tiers (winners bracket + consolation); the two-week final is one ESPN matchup under its first week
 for m in M:
     if m['tier'] != 'NONE' and m['state'] != 'upcoming' and m['h_pts'] != '' and m['a_pts'] != '' and m['h_tid'] and m['a_tid']:
-        playoffs[str(m['wk'])].append([CODE[m['h_tid']], float(m['h_pts']), CODE[m['a_tid']], float(m['a_pts']), 'final' if m['state'] in ('final', 'assumed_final') else 'live', m['tier']])
+        hp, ap = float(m['h_pts']), float(m['a_pts'])
+        # ESPN's current week reads as live with 0-0 scores before kickoff: that is still an upcoming game
+        state = 'final' if m['state'] in ('final', 'assumed_final') else 'live' if hp or ap else 'upcoming'
+        playoffs[str(m['wk'])].append([CODE[m['h_tid']], hp, CODE[m['a_tid']], ap, state, m['tier']])
+# single-week playoff rounds that are finished: player data, recaps and awards run through DLAST (seeds and records stop at LAST)
+played_po = {int(w): [g[:4] for g in gs] for w, gs in playoffs.items() if len(rounds.get(w, [])) == 1 and all(g[4] == 'final' for g in gs)}
+DLAST = max([LAST, *played_po])
+allgames = {**final, **played_po}
 assumed = sorted({int(m['wk']) for m in M if m['state'] == 'assumed_final'})
 st = {r['tid']: r for r in rd('standings.csv')}
 order = [CODE[r['tid']] for r in sorted(st.values(), key=lambda r: int(r['seed']))]
@@ -80,12 +87,14 @@ def short(pid):
 wk = collections.defaultdict(lambda: collections.defaultdict(list))
 for r in rd('lineups.csv'):
     w = int(r['wk'])
-    if w > LAST: continue
+    if w > DLAST: continue
     wk[CODE[r['tid']]][str(w)].append([int(r['pid']), SLOTID[r['slot']], num(r['pts']) or 0.0, round(num(r['proj']) or 0.0, 2)])
     need.add(r['pid'])
+for r in rd('lineups.csv'):  # next week's rosters: their history is needed for the previews
+    if int(r['wk']) == DLAST + 1: need.add(r['pid'])
 proj = collections.defaultdict(dict)
 for m in M:
-    if m['tier'] == 'NONE' and m['state'] in ('final', 'assumed_final'):
+    if int(m['wk']) <= DLAST and m['state'] in ('final', 'assumed_final') and m['h_tid'] and m['a_tid']:
         proj[CODE[m['h_tid']]][m['wk']] = float(m['h_proj']); proj[CODE[m['a_tid']]][m['wk']] = float(m['a_proj'])
 draft = collections.defaultdict(list)
 for d in rd('draft.csv'):
@@ -141,10 +150,10 @@ ev.sort(key=lambda e: e[0])
 
 pw = collections.defaultdict(dict)
 for r in rd('player_weeks.csv'):
-    if r['src'] == '0' and r['pid'] in need and int(r['wk']) <= LAST:
+    if r['src'] == '0' and r['pid'] in need and int(r['wk']) <= DLAST:
         pw[r['pid']][r['wk']] = round(float(r['pts']), 2)
 for pid in need:
-    for w in range(1, LAST + 1): pw[pid].setdefault(str(w), 0)
+    for w in range(1, DLAST + 1): pw[pid].setdefault(str(w), 0)
 # dnp[pid] = weeks the player's NFL team played but he didn't (no game played, stat 210) -> injuries / inactive
 played, prow = collections.defaultdict(set), {}
 for r in rd('player_weeks.csv'):
@@ -157,23 +166,35 @@ for g in games: gwk[int(g['wk'])].update([g['home'], g['away']])
 dnp = {}
 for pid in need:
     miss = []
-    for w in range(1, LAST + 1):
+    for w in range(1, DLAST + 1):
         pro = prow.get((pid, str(w))) or lpro.get((pid, str(w))) or (P[pid]['pro'] if pid in P else '')
         if pro in ('', '0') or pro not in gwk[w]: continue
         if w not in played[pid]: miss.append(w)
     if miss: dnp[pid] = miss
+# next week's lineups as set right now: [pid, slot, ESPN projection, following week's projection, injury status, NFL opponent]
+NEXT = DLAST + 1
+opp = {}
+for g in games:
+    if int(g['wk']) == NEXT: opp[g['home']] = 'vs ' + PRO.get(g['away'], '?'); opp[g['away']] = '@ ' + PRO.get(g['home'], '?')
+pj2 = {r['pid']: round(float(r['pts']), 1) for r in rd('player_weeks.csv') if r['src'] == '1' and int(r['wk']) == NEXT + 1}
+INJ = {'QUESTIONABLE': 'Q', 'DOUBTFUL': 'D', 'OUT': 'O', 'INJURY_RESERVE': 'IR', 'SUSPENSION': 'SUSP', 'DAY_TO_DAY': 'DTD'}
+nxt = collections.defaultdict(list)
+for r in rd('lineups.csv'):
+    if int(r['wk']) != NEXT: continue
+    tag = (P.get(r['pid']) or {}).get('inj') or r['inj']
+    nxt[CODE[r['tid']]].append([int(r['pid']), SLOTID[r['slot']], round(num(r['proj']) or 0.0, 1), pj2.get(r['pid'], 0), INJ.get(tag, ''), opp.get(r['pro'], 'BYE')])
 pl = {}
 for pid in need:
     p = P.get(pid)
     pl[pid] = [short(pid), p['pos'] if p else '?', PRO.get(p['pro'], 'FA') if p and p['pro'] not in ('0', '') else 'FA', p['name'] if p else 'Unknown']
 TEAMDATA = {'pl': pl, 'wk': wk, 'proj': proj, 'pw': {k: dict(sorted(v.items(), key=lambda kv: int(kv[0]))) for k, v in pw.items()}, 'ev': ev, 'draft': draft, 'dnp': dnp,
-            'logo': {CODE[t['tid']]: t['logo'] for t in teams if t['logo']}, 'last': LAST}
+            'logo': {CODE[t['tid']]: t['logo'] for t in teams if t['logo']}, 'last': DLAST, 'next': {'wk': NEXT, 'rows': nxt}}
 
 # ---------- RECAP: pre-game odds (same model as the engine, weeks before the game only) + top performers ----------
 def model(upto):
     sc = collections.defaultdict(list)
     for w in range(1, upto):
-        for a, sa, b, sb in final[w]: sc[a].append(sa); sc[b].append(sb)
+        for a, sa, b, sb in allgames[w]: sc[a].append(sa); sc[b].append(sb)
     allv = [x for v in sc.values() for x in v]
     if not allv: return None
     lm = sum(allv) / len(allv); N = len(CODE)
@@ -184,11 +205,11 @@ def model(upto):
     return {t: k * tm.get(t, lm) + (1 - k) * lm for t in CODE.values()}, sig
 phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2)))
 pregame = {}
-for w in sorted(final):
+for w in sorted(allgames):
     mm = model(w)
-    if not mm: pregame[str(w)] = [0.5] * len(final[w]); continue
+    if not mm: pregame[str(w)] = [0.5] * len(allgames[w]); continue
     mu, sig = mm
-    pregame[str(w)] = [round(phi((mu[a] - mu[b]) / (sig * math.sqrt(2))), 3) for a, _, b, _ in final[w]]
+    pregame[str(w)] = [round(phi((mu[a] - mu[b]) / (sig * math.sqrt(2))), 3) for a, _, b, _ in allgames[w]]
 top = collections.defaultdict(dict)
 for c, weeks in wk.items():
     for w, rows in weeks.items():
@@ -210,10 +231,10 @@ def put(name, obj, js_tail=''):
 put('LEAGUE', LEAGUE)
 put('TEAMDATA', TEAMDATA)
 put('RECAP', RECAP)
-src = f'Sheeee league database, built from the Sheeee knowledge base (ESPN league {LG["leagueId"]}). Final scores Weeks 1–{LAST}' + (f' (Week {", ".join(map(str, assumed))} treated as final before ESPN stamped it)' if assumed else '') + '.'
+src = f'Sheeee league database, built from the Sheeee knowledge base (ESPN league {LG["leagueId"]}). Final scores Weeks 1–{LAST}' + (f', playoffs through Week {DLAST}' if DLAST > LAST else '') + (f' (Week {", ".join(map(str, assumed))} treated as final before ESPN stamped it)' if assumed else '') + '.'
 html = re.sub(r'<script>// The Praymakers — league database\.[^\n]*|<script>// Sheeee league database[^\n]*', '<script>// ' + src.replace('\\', ''), html, count=1)
 open(HTML, 'w').write(html)
 # ---------- odds, history, notes (node, using the page's own engine) ----------
 cmd = ['node', os.path.join(HERE, 'odds.js'), HTML, json.dumps({'asof': opt.get('asof', ''), 'label': opt.get('label', ''), 'note': opt.get('note', ''), 'assumed': assumed})]
 subprocess.run(cmd, check=True)
-print('teams', len(CODE), 'weeks final', LAST, 'events', len(ev), 'players', len(pl))
+print('teams', len(CODE), 'weeks final', LAST, 'data through', DLAST, 'events', len(ev), 'players', len(pl))
