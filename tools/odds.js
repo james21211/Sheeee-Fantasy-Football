@@ -62,11 +62,25 @@ changes += moves.length ? "Biggest moves this week: " + moves.map((m) => `${name
 const seedOf = (t) => { for (let s = 1; s <= E.PO; s++) if (cur.agg[t].p[s] === 1) return s; return 0; };
 const fin = LAST >= LEAGUE.regularSeasonWeeks ? E.ids.map((c, t) => ({ c, s: seedOf(t) })).filter((x) => x.s).sort((x, y) => x.s - y.s) : [];
 changes += fin.length === E.PO ? `Final seeds: ${fin.map((x) => `${x.s}. ${name(x.c)}`).join(", ")}. ${LEAGUE.playoffFormat}` : "See Path to Playoffs for every final-week scenario.";
-const UPDATE_NOTES = { standings, changes };
+// once playoff rounds are finished the notes lead with them; the regular-season summary stays underneath
+const PO = LEAGUE.playoffs || {}, poWeeks = Object.keys(PO).map(Number).sort((a, b) => a - b);
+const poDone = poWeeks.filter((w) => PO[w].every((g) => g[4] === "final")), PW = poDone.length ? poDone[poDone.length - 1] : null;
+const DATAWK = PW || LAST;
+let UPDATE_NOTES = { standings, changes };
+if (PW) {
+  const beat = ([a, sa, b, sb]) => sa > sb ? `${name(a)} beat ${name(b)} ${f2(sa)}–${f2(sb)}` : `${name(b)} beat ${name(a)} ${f2(sb)}–${f2(sa)}`;
+  const win = PO[PW].filter((g) => g[5] === "WINNERS_BRACKET"), con = PO[PW].filter((g) => g[5] !== "WINNERS_BRACKET");
+  const nextW = poWeeks.find((w) => w > PW), fin2 = nextW ? PO[nextW].find((g) => g[5] === "WINNERS_BRACKET") : null;
+  UPDATE_NOTES = {
+    standings: `Week ${PW} is final. ${PW === LEAGUE.regularSeasonWeeks + 1 ? "Semifinals: " : "Championship: "}${win.map(beat).join(". ")}. Consolation: ${con.map(beat).join(". ")}.`,
+    changes: (fin2 ? `The championship is set: ${name(fin2[0])} vs ${name(fin2[2])}, combined score over Weeks ${nextW} and ${nextW + 1}. ` : "") + `Out in the semifinals: ${win.map(([a, sa, b, sb]) => name(sa > sb ? b : a)).join(", ")}. ` +
+      (fin.length === E.PO ? `Playoff seeds were ${fin.map((x) => `${x.s}. ${name(x.c)}`).join(", ")}.` : ""),
+  };
+}
 const HISTORY = [{
-  short: `Upd 1 · Wk${LAST} final`, asof: opt.asof || "", label: opt.label || `Update 1 · Week ${LAST} final`,
-  when: `ESPN data from ${opt.asof || "?"}` + (assumed ? " (Monday night done; ESPN hadn't stamped the results final yet)" : ""),
-  note: opt.note || `First update of the Sheeee site. Weeks 1–${LAST} final.`, teams,
+  short: `Wk${DATAWK} final`, asof: opt.asof || "", label: opt.label || `Week ${DATAWK} final`,
+  when: `ESPN data from ${opt.asof || "?"}` + ((opt.assumed || []).includes(DATAWK) ? " (Monday night done; ESPN hadn't stamped the results final yet)" : ""),
+  note: opt.note || `Weeks 1–${DATAWK} final.`, teams,
 }];
 const put = (n, obj) => { const re = new RegExp("const " + n + "=(\\{|\\[).*?(\\}|\\]);(?=\\n|const |</script>)", "s"); if (!re.test(html)) throw new Error("no " + n); html = html.replace(re, () => "const " + n + "=" + JSON.stringify(obj) + ";"); };
 put("HISTORY", HISTORY); put("UPDATE_NOTES", UPDATE_NOTES); put("ODDS", ODDS);
